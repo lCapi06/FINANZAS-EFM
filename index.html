@@ -52,7 +52,10 @@
     }
   </script>
   <style>
-    body { font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+    body { font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-variant-numeric: tabular-nums; }
+    .spark { position: absolute; right: 0.8rem; top: 2.5rem; width: 46%; height: 62px; pointer-events: none; z-index: 2; }
+    .spark svg { width: 100%; height: 100%; display: block; }
+    .spark small { position: absolute; right: 1.7rem; bottom: -0.95rem; font-size: 0.55rem; letter-spacing: 0.04em; color: rgb(203 213 225 / 0.65); }
     
     @media (max-width: 768px) {
       .mobile-cards-grid {
@@ -174,6 +177,32 @@
     @keyframes splashBar { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
     @keyframes splashFail { to { opacity: 0; visibility: hidden; pointer-events: none; } }
     @media (prefers-reduced-motion: reduce) { #splash img, #splash b, #splash i::after { animation: none; } }
+
+    /* Botón de color por tarjeta */
+    .card-color-btn { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 999px; border: 1px solid rgb(148 163 184 / 0.4); background: rgb(148 163 184 / 0.14); cursor: pointer; flex: none; position: relative; }
+    .card-color-btn::after { content: ""; position: absolute; inset: -7px; }
+    .card-color-btn i { width: 10px; height: 10px; border-radius: 999px; background: linear-gradient(135deg, rgb(var(--ac-300)), rgb(var(--ac-600))); }
+    .card-color-btn.in-head { margin-left: auto; margin-right: 0.45rem; }
+    .card-color-btn.floating { position: absolute; right: 0.55rem; bottom: 0.5rem; z-index: 3; opacity: 0.8; }
+    .card-color-btn.floating.bl { right: auto; left: 0.55rem; }
+    /* Deslizar movimientos (móvil): derecha = editar, izquierda = borrar */
+    @media (max-width: 768px) {
+      #transactionsTableBody tr { position: relative; overflow: hidden; touch-action: pan-y; }
+      #transactionsTableBody tr > td { transform: translateX(var(--sw, 0px)); transition: transform 0.22s ease; }
+      #transactionsTableBody tr.dragging > td { transition: none; }
+      #transactionsTableBody tr.sw-left { background: rgb(244 63 94 / 0.22); }
+      #transactionsTableBody tr.sw-right { background: rgb(56 189 248 / 0.22); }
+      #transactionsTableBody tr.sw-left::after, #transactionsTableBody tr.sw-right::after { position: absolute; top: 50%; transform: translateY(-50%); font-size: 0.75rem; font-weight: 700; }
+      #transactionsTableBody tr.sw-left::after { content: "🗑️ Borrar"; right: 0.9rem; color: #fb7185; }
+      #transactionsTableBody tr.sw-right::after { content: "✏️ Editar"; left: 0.9rem; color: #38bdf8; }
+    }
+    /* Esqueletos de carga mientras llega la nube */
+    @keyframes shimmerMove { from { background-position: -200px 0; } to { background-position: 200px 0; } }
+    html.is-syncing #totalBalance, html.is-syncing #bbvaBalance, html.is-syncing #trLiquidityBalance, html.is-syncing #myinvestorBalance, html.is-syncing #trBtcBalance {
+      color: transparent !important; border-radius: 0.5rem; min-width: 5.5rem; display: inline-block;
+      background: linear-gradient(90deg, rgb(148 163 184 / 0.12) 0, rgb(148 163 184 / 0.34) 50%, rgb(148 163 184 / 0.12) 100%); background-size: 400px 100%; animation: shimmerMove 1.2s linear infinite;
+    }
+    @media (prefers-reduced-motion: reduce) { html.is-syncing #totalBalance, html.is-syncing #bbvaBalance, html.is-syncing #trLiquidityBalance, html.is-syncing #myinvestorBalance, html.is-syncing #trBtcBalance { animation: none; } }
     @keyframes tabIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
     .tab-enter { animation: tabIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
     @media (prefers-reduced-motion: reduce) { .tab-enter { animation: none; } }
@@ -483,6 +512,9 @@
               📂 Importar Copia
             </label>
             <input type="file" id="importFile" class="hidden" accept=".json" onchange="importData(event)">
+            <button onclick="previewCelebration(); toggleHeaderActionsMenu();" class="w-full text-left px-3 py-2 text-xs font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 rounded-xl hover:bg-amber-100 dark:hover:bg-amber-900/50 transition flex items-center gap-2">
+              🎉 Ver celebraciones
+            </button>
             <button onclick="openInvestImport(); toggleHeaderActionsMenu();" class="w-full text-left px-3 py-2 text-xs font-semibold bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 rounded-xl hover:bg-sky-100 dark:hover:bg-sky-900/50 transition flex items-center gap-2">
               📥 Importar aportaciones
             </button>
@@ -677,7 +709,7 @@
         </div>
 
         <!-- Contenedor Desplegable con las Tarjetas Existentes de las Cuentas -->
-        <div id="totalAccountsDropdown" class="hidden grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+        <div id="totalAccountsDropdown" class="hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
           
           <!-- BBVA -->
           <div id="cardBbva" class="bg-gradient-to-r from-indigo-900 via-slate-900 to-indigo-950 text-white p-3 sm:p-5 rounded-2xl border border-indigo-500/20 shadow-md flex flex-col justify-between transition-all">
@@ -824,8 +856,13 @@
           <h3 class="tw-title text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400"><svg class="ico" aria-hidden="true"><use href="#i-banknote"/></svg>Límite del mes</h3>
           <span id="hoyCapText" class="text-xs font-semibold text-slate-600 dark:text-slate-300"></span>
         </div>
-        <div class="mt-2 h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"><div id="hoyCapBar" class="h-full rounded-full bg-emerald-500 transition-all duration-500" style="width:0%"></div></div>
-        <p id="hoyCapSub" class="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5"></p>
+        <div class="mt-2 flex items-center gap-4">
+          <div class="relative shrink-0" style="width:84px;height:84px">
+            <svg viewBox="0 0 36 36" width="84" height="84" style="transform:rotate(-90deg)" aria-hidden="true"><circle cx="18" cy="18" r="15.9155" fill="none" stroke="rgb(148 163 184 / 0.25)" stroke-width="3.4"/><circle id="hoyCapRing" cx="18" cy="18" r="15.9155" fill="none" stroke="#10b981" stroke-width="3.4" stroke-linecap="round" stroke-dasharray="0 100" style="transition:stroke-dasharray .9s cubic-bezier(.22,1,.36,1), stroke .4s"/></svg>
+            <span id="hoyCapPct" class="pv absolute inset-0 flex items-center justify-center text-sm font-extrabold text-slate-800 dark:text-white"></span>
+          </div>
+          <p id="hoyCapSub" class="min-w-0 flex-1 text-[11px] text-slate-500 dark:text-slate-400"></p>
+        </div>
       </section>
 
       
@@ -2679,7 +2716,8 @@
 
         const card = mkEl('div', 'min-w-0 space-y-1');
         const head = mkEl('div', 'flex items-center justify-between gap-1');
-        head.appendChild(mkEl('span', 'font-bold text-[11px] text-slate-800 dark:text-slate-100 truncate', cat));
+        const hl = mkEl('span', 'flex items-center gap-1 min-w-0'); hl.innerHTML = catIconHTML(cat, 16); hl.appendChild(mkEl('span', 'font-bold text-[11px] text-slate-800 dark:text-slate-100 truncate', cat));
+        head.appendChild(hl);
         if (badge) head.appendChild(badge);
         card.appendChild(head);
 
@@ -3743,6 +3781,230 @@
     }
 
 
+    // ===== Mini-gráficos de 30 días en las tarjetas de cuentas =====
+    function renderSparklines() {
+      const map = { cardBbva: 'bbva', cardTrLiq: 'trade_republic_liq', cardMyinvestor: 'myinvestor', cardBtc: 'trade_republic_btc' };
+      // Último año: fotos mensuales + diarias, una por día
+      const cutoff = dateKey(new Date(Date.now() - 365 * 86400000));
+      const byDay = {};
+      (state.monthlySnapshots || []).forEach(function(m) { const k = dateKey(new Date(m.date)); if (k >= cutoff) byDay[k] = m; });
+      (state.dailySnapshots || []).forEach(function(d) { if (d.d >= cutoff) byDay[d.d] = d; });
+      const dayKeys = Object.keys(byDay).sort();
+      const days = dayKeys.map(function(k) { return byDay[k]; });
+      const sinceTxt = dayKeys.length ? dayKeys[0].slice(8, 10) + '/' + dayKeys[0].slice(5, 7) + '/' + dayKeys[0].slice(2, 4) : '';
+      Object.keys(map).forEach(function(id) {
+        const card = document.getElementById(id); if (!card) return;
+        let box = card.querySelector('.spark');
+        const pts = days.map(function(d) { return parseFloat(d[map[id]]); }).filter(function(v) { return isFinite(v); });
+        if (pts.length < 2 || document.documentElement.classList.contains('no-spark')) { if (box) box.remove(); return; }
+        if (!box) { box = document.createElement('div'); box.className = 'spark'; card.appendChild(box); }
+        const min = Math.min.apply(null, pts), max = Math.max.apply(null, pts), rng = (max - min) || 1;
+        const W = 160, H = 56, step = W / (pts.length - 1);
+        const xy = pts.map(function(v, i) { return (i * step).toFixed(1) + ',' + (H - 4 - ((v - min) / rng) * (H - 10)).toFixed(1); });
+        const up = pts[pts.length - 1] >= pts[0];
+        const col = pts[pts.length - 1] === pts[0] ? '#cbd5e1' : (up ? '#34d399' : '#fb7185');
+        const gid = 'spg' + id;
+        const chg = pts[0] ? ((pts[pts.length - 1] - pts[0]) / Math.abs(pts[0]) * 100) : 0;
+        box.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" fill="none" aria-hidden="true"><defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + col + '" stop-opacity="0.35"/><stop offset="1" stop-color="' + col + '" stop-opacity="0"/></linearGradient></defs>' +
+          '<polygon points="0,' + H + ' ' + xy.join(' ') + ' ' + W + ',' + H + '" fill="url(#' + gid + ')"/>' +
+          '<polyline points="' + xy.join(' ') + '" stroke="' + col + '" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+          '<small>desde ' + sinceTxt + ' · ' + (chg > 0 ? '+' : '') + chg.toFixed(1).replace('.', ',') + '%</small>';
+      });
+    }
+
+
+    // ===== Botón de color individual por tarjeta =====
+    function cardColors() { try { return JSON.parse(bgGet('mi_card_colors', '{}')) || {}; } catch (e) { return {}; } }
+    function cardTargets() {
+      const out = [];
+      document.querySelectorAll('main section.rounded-2xl').forEach(function(sec) {
+        if (sec.parentElement && sec.parentElement.closest('section.rounded-2xl')) return;
+        if (bgCardTitle(sec) || sec.id) out.push(sec);
+      });
+      const ct = document.getElementById('cardTotal'); if (ct) out.push(ct);
+      BG_GRAD_CARDS.forEach(function(id) { const el = document.getElementById(id); if (el) out.push(el); });
+      return out;
+    }
+    function ensureCardColorBtn(el) {
+      if (el.__ccBtn) return;
+      const btn = document.createElement('span');
+      btn.className = 'card-color-btn'; btn.setAttribute('role', 'button'); btn.setAttribute('tabindex', '0');
+      btn.setAttribute('aria-label', 'Cambiar el color de esta tarjeta'); btn.title = 'Color de esta tarjeta';
+      btn.appendChild(document.createElement('i'));
+      const open = function(e) { e.stopPropagation(); e.preventDefault(); openCardColorPicker(el); };
+      btn.addEventListener('click', open);
+      btn.addEventListener('keydown', function(e) { if (e.key === 'Enter' || e.key === ' ') open(e); });
+      const head = el.querySelector(':scope > .cc-head, :scope > .sec-head');
+      const arrow = head ? head.querySelector('.dd-arrow') : (el.id === 'cardTotal' ? el.querySelector('#toggleIconTotalAccounts') : null);
+      if (arrow && (head || el.id === 'cardTotal')) { btn.classList.add('in-head'); arrow.parentNode.insertBefore(btn, arrow); }
+      else {
+        btn.classList.add('floating');
+        el.appendChild(btn);
+      }
+      el.__ccBtn = btn;
+    }
+    function applyCardColors() {
+      const map = cardColors();
+      cardTargets().forEach(function(el) {
+        ensureCardColorBtn(el);
+        const id = map[bgCardKey(el)], acc = id && ACCENTS[id] ? ACCENTS[id] : null;
+        ACCENT_SHADES.forEach(function(sh, i) { if (acc) el.style.setProperty('--ac-' + sh, acc.c[i]); else el.style.removeProperty('--ac-' + sh); });
+        const grad = BG_GRAD_CARDS.indexOf(el.id) !== -1;
+        [['--gA', 9], ['--gB', 8], ['--gC', 10]].forEach(function(pr) { if (acc && grad) el.style.setProperty(pr[0], acc.c[pr[1]]); else el.style.removeProperty(pr[0]); });
+        if (el.id === 'cardTotal') {
+          if (acc) { el.style.backgroundImage = 'linear-gradient(90deg, rgb(' + acc.c[9] + '), rgb(15 23 42) 55%, rgb(' + acc.c[10] + '))'; el.style.borderColor = 'rgb(' + acc.c[5] + ' / 0.35)'; }
+          else { el.style.removeProperty('background-image'); el.style.removeProperty('border-color'); }
+        }
+      });
+    }
+    function setCardColor(key, id) {
+      const map = cardColors();
+      if (id) map[key] = id; else delete map[key];
+      bgSet('mi_card_colors', JSON.stringify(map));
+      applyCardColors();
+    }
+    function openCardColorPicker(el) {
+      const old = document.getElementById('cardColorOverlay'); if (old) old.remove();
+      const key = bgCardKey(el), cur = cardColors()[key] || '';
+      const title = (BG_GRAD_CARDS.indexOf(el.id) !== -1 ? ((el.querySelector('p, h2, h3') || {}).textContent || el.id) : bgCardTitle(el)).replace(/\s+/g, ' ').trim().slice(0, 40);
+      const ov = mkEl('div', 'fixed inset-0 flex items-end sm:items-center justify-center bg-black/60 p-3'); ov.id = 'cardColorOverlay'; ov.style.zIndex = '125';
+      const panel = mkEl('div', 'w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-4 space-y-3');
+      const head = mkEl('div', 'flex items-center justify-between');
+      head.appendChild(mkEl('p', 'text-sm font-bold text-slate-900 dark:text-white truncate', '🎨 Color: ' + title));
+      const close = mkEl('button', 'w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 text-sm font-bold', '✕'); close.type = 'button'; close.onclick = function() { ov.remove(); };
+      head.appendChild(close); panel.appendChild(head);
+      const grid = mkEl('div', 'grid grid-cols-5 gap-2.5');
+      Object.keys(ACCENTS).forEach(function(id) {
+        const b = mkEl('button', 'h-10 rounded-full border-2 ' + (cur === id ? 'border-white ring-2 ring-offset-0' : 'border-transparent'));
+        b.type = 'button'; b.title = ACCENTS[id].n; b.setAttribute('aria-label', ACCENTS[id].n);
+        b.style.background = 'rgb(' + ACCENTS[id].c[5] + ')'; if (cur === id) b.style.setProperty('--tw-ring-color', 'rgb(' + ACCENTS[id].c[5] + ')');
+        b.onclick = function() { setCardColor(key, id); ov.remove(); };
+        grid.appendChild(b);
+      });
+      panel.appendChild(grid);
+      const reset = mkEl('button', 'w-full px-3 py-2 text-xs font-semibold rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300', 'Color por defecto (el de la app)'); reset.type = 'button';
+      reset.onclick = function() { setCardColor(key, ''); ov.remove(); };
+      panel.appendChild(reset);
+      ov.appendChild(panel); ov.addEventListener('click', function(e) { if (e.target === ov) ov.remove(); });
+      document.body.appendChild(ov);
+    }
+
+    // ===== Deslizar un movimiento: derecha = editar, izquierda = borrar =====
+    (function() {
+      const tb = document.getElementById('transactionsTableBody'); if (!tb) return;
+      let row = null, x0 = 0, y0 = 0, mode = '', dx = 0;
+      function reset(r) { if (!r) return; r.classList.remove('dragging', 'sw-left', 'sw-right'); r.style.removeProperty('--sw'); }
+      tb.addEventListener('touchstart', function(e) {
+        const r = e.target.closest('tr'); if (!r || !r.dataset.txid || e.touches.length !== 1) { row = null; return; }
+        if (e.target.closest('button')) { row = null; return; }
+        row = r; x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; mode = ''; dx = 0;
+      }, { passive: true });
+      tb.addEventListener('touchmove', function(e) {
+        if (!row) return;
+        const t = e.touches[0], ddx = t.clientX - x0, ddy = t.clientY - y0;
+        if (!mode) {
+          if (Math.abs(ddx) < 8 && Math.abs(ddy) < 8) return;
+          mode = Math.abs(ddx) > Math.abs(ddy) * 1.4 ? 'h' : 'v';
+          if (mode === 'h') row.classList.add('dragging');
+        }
+        if (mode !== 'h') return;
+        dx = Math.max(-140, Math.min(140, ddx));
+        row.style.setProperty('--sw', dx + 'px');
+        row.classList.toggle('sw-left', dx < 0); row.classList.toggle('sw-right', dx > 0);
+      }, { passive: true });
+      function end() {
+        if (!row) return;
+        const r = row, id = r.dataset.txid, d = dx, m = mode;
+        row = null; mode = ''; dx = 0;
+        if (m !== 'h') { reset(r); return; }
+        r.classList.remove('dragging'); r.style.setProperty('--sw', '0px');
+        setTimeout(function() { reset(r); }, 240);
+        const tx = state.transactions.find(function(t) { return String(t.id) === String(id); });
+        if (!tx) return;
+        if (d >= 90) editTransaction(tx.id); else if (d <= -90) deleteTransaction(tx.id);
+      }
+      tb.addEventListener('touchend', end, { passive: true });
+      tb.addEventListener('touchcancel', function() { if (row) { reset(row); row = null; mode = ''; } }, { passive: true });
+    })();
+
+    // ===== Celebraciones: una distinta para cada hito y cada cierre de periodo bajo el límite =====
+    const CELEB_KINDS = ['confetti', 'fireworks', 'balloons', 'stars', 'coins'];
+    const CELEB_NAMES = { confetti: 'Confeti', fireworks: 'Fuegos artificiales', balloons: 'Globos', stars: 'Lluvia de estrellas', coins: 'Lluvia de monedas' };
+    let celebRunning = false;
+    function celebrate(kind, title, text) {
+      if (title) showToast(title + (text ? ' ' + text : ''), 'ok');
+      if (celebRunning || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+      celebRunning = true;
+      const cv = document.createElement('canvas');
+      cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:200';
+      const dpr = Math.min(2, window.devicePixelRatio || 1), W = window.innerWidth, H = window.innerHeight;
+      cv.width = W * dpr; cv.height = H * dpr; document.body.appendChild(cv);
+      const ctx = cv.getContext('2d'); ctx.scale(dpr, dpr);
+      const COLORS = ['#f43f5e', '#f59e0b', '#10b981', '#3b82f6', '#a855f7', '#eab308', '#ec4899', '#22d3ee'];
+      const rnd = function(a, b) { return a + Math.random() * (b - a); }, pick = function(a) { return a[Math.floor(Math.random() * a.length)]; };
+      const parts = []; const DUR = kind === 'fireworks' ? 4200 : 3600; const t0 = performance.now();
+      function burst(cx, cy) { const c = pick(COLORS); for (let i = 0; i < 46; i++) { const a = rnd(0, Math.PI * 2), v = rnd(1.2, 5); parts.push({ x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rnd(60, 95), age: 0, c: c, r: rnd(1.4, 2.6), g: 0.05, kind: 'dot' }); } }
+      if (kind === 'confetti') for (let i = 0; i < 140; i++) parts.push({ x: rnd(0, W), y: rnd(-H * 0.6, -10), vx: rnd(-1, 1), vy: rnd(2, 5), w: rnd(5, 9), h: rnd(8, 14), rot: rnd(0, 6), vr: rnd(-0.2, 0.2), c: pick(COLORS), kind: 'rect', life: 9999, age: 0, g: 0.02 });
+      if (kind === 'coins') for (let i = 0; i < 46; i++) parts.push({ x: rnd(0, W), y: rnd(-H * 0.8, -20), vx: rnd(-0.6, 0.6), vy: rnd(2.5, 5.5), r: rnd(9, 15), c: '#fbbf24', kind: 'coin', life: 9999, age: 0, g: 0.04, ph: rnd(0, 6) });
+      if (kind === 'balloons') for (let i = 0; i < 22; i++) parts.push({ x: rnd(20, W - 20), y: H + rnd(20, H * 0.9), vx: rnd(-0.3, 0.3), vy: rnd(-3.2, -1.6), r: rnd(16, 24), c: pick(COLORS), kind: 'balloon', life: 9999, age: 0, g: 0, ph: rnd(0, 6) });
+      if (kind === 'stars') for (let i = 0; i < 60; i++) { const a = rnd(0, Math.PI * 2), v = rnd(1.5, 6); parts.push({ x: W / 2, y: H * 0.42, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: rnd(5, 11), c: pick(['#fde047', '#fbbf24', '#fef3c7', '#f9a8d4', '#93c5fd']), kind: 'star', life: rnd(70, 120), age: 0, g: 0.015, ph: rnd(0, 6) }); }
+      let nextBurst = 0;
+      function star(x, y, r, rot) { ctx.beginPath(); for (let i = 0; i < 10; i++) { const rr = i % 2 ? r * 0.45 : r, a = rot + i * Math.PI / 5 - Math.PI / 2; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.closePath(); ctx.fill(); }
+      function frame(now) {
+        const el = now - t0;
+        ctx.clearRect(0, 0, W, H);
+        if (kind === 'fireworks' && el < DUR - 1500 && el >= nextBurst) { burst(rnd(W * 0.15, W * 0.85), rnd(H * 0.12, H * 0.5)); nextBurst = el + rnd(350, 650); }
+        parts.forEach(function(p) {
+          p.age++; p.x += p.vx; p.y += p.vy; p.vy += p.g;
+          const fade = Math.max(0, Math.min(1, el > DUR - 700 ? (DUR - el) / 700 : 1)) * (p.life < 9999 ? Math.max(0, 1 - p.age / p.life) : 1);
+          if (fade <= 0) return;
+          ctx.globalAlpha = fade; ctx.fillStyle = p.c;
+          if (p.kind === 'rect') { p.rot += p.vr; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); ctx.restore(); }
+          else if (p.kind === 'dot') { ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill(); }
+          else if (p.kind === 'coin') { const sx = Math.abs(Math.cos(p.age * 0.08 + p.ph)); ctx.beginPath(); ctx.ellipse(p.x, p.y, p.r * Math.max(0.2, sx), p.r, 0, 0, 7); ctx.fill(); ctx.strokeStyle = '#b45309'; ctx.lineWidth = 1.5; ctx.stroke(); if (sx > 0.55) { ctx.fillStyle = '#92400e'; ctx.font = 'bold ' + Math.round(p.r) + 'px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('€', p.x, p.y + 1); } }
+          else if (p.kind === 'balloon') { p.x += Math.sin(p.age * 0.04 + p.ph) * 0.5; ctx.beginPath(); ctx.ellipse(p.x, p.y, p.r * 0.82, p.r, 0, 0, 7); ctx.fill(); ctx.globalAlpha = fade * 0.5; ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(p.x, p.y + p.r); ctx.quadraticCurveTo(p.x + 6, p.y + p.r + 16, p.x, p.y + p.r + 30); ctx.stroke(); }
+          else if (p.kind === 'star') { ctx.globalAlpha = fade * (0.55 + 0.45 * Math.sin(p.age * 0.3 + p.ph)); star(p.x, p.y, p.r, p.age * 0.05); }
+        });
+        ctx.globalAlpha = 1;
+        if (el < DUR) requestAnimationFrame(frame); else { cv.remove(); celebRunning = false; }
+      }
+      requestAnimationFrame(frame);
+    }
+    function previewCelebration() {
+      let i = parseInt(bgGet('mi_celeb_preview', '0'), 10) || 0;
+      const k = CELEB_KINDS[i % CELEB_KINDS.length]; bgSet('mi_celeb_preview', String(i + 1));
+      celebrate(k, '🎉 ' + CELEB_NAMES[k] + '.', 'Así se verá una celebración.');
+    }
+    // Hito de patrimonio superado (cada 50.000 €): se celebra una vez
+    function checkMilestoneCelebration(index, milestoneStart) {
+      if (!(index > 0)) return;
+      const saved = bgGet('mi_celeb_milestone', null);
+      if (saved === null) { bgSet('mi_celeb_milestone', String(index)); return; } // primera vez: sin celebrar lo que ya tenías
+      if (index > parseInt(saved, 10)) {
+        bgSet('mi_celeb_milestone', String(index));
+        celebrate(CELEB_KINDS[(index - 1) % CELEB_KINDS.length], '🎉 ¡Hito conseguido!', milestoneStart.toLocaleString('es-ES') + ' € superados.');
+      }
+    }
+    // Cierre de un periodo de gasto por debajo del límite: se celebra una vez
+    function checkCloseCelebration() {
+      const cap = getMonthlyCap(); if (!(cap > 0)) return;
+      const cur = capPeriod(new Date());
+      const prevEndDay = new Date(cur.start.getFullYear(), cur.start.getMonth(), cur.start.getDate() - 1);
+      const prev = capPeriod(prevEndDay);
+      const key = dateKey(prev.start);
+      if (bgGet('mi_celeb_close', '') === key) return;
+      const snaps = (state.monthlySnapshots || []).map(function(x) { return new Date(x.date).getTime(); });
+      const first = snaps.length ? Math.min.apply(null, snaps) : null;
+      if (first === null || prev.start.getTime() < new Date(new Date(first).getFullYear(), new Date(first).getMonth(), new Date(first).getDate()).getTime()) { bgSet('mi_celeb_close', key); return; } // periodo incompleto: no se celebra
+      const kS = dateKey(prev.start), kE = dateKey(prev.end);
+      let spent = 0, n = 0;
+      state.transactions.forEach(function(t) { if (t.type !== 'expense' || t.reconcile) return; const k = dateKey(new Date(t.date)); if (k >= kS && k <= kE) { spent += round2(t.amount); n++; } });
+      bgSet('mi_celeb_close', key);
+      if (n === 0 || spent > cap) return;
+      const cnt = (parseInt(bgGet('mi_celeb_close_n', '0'), 10) || 0) + 1; bgSet('mi_celeb_close_n', String(cnt));
+      celebrate(CELEB_KINDS[(cnt + 1) % CELEB_KINDS.length], '🏆 ¡Cerraste el periodo por debajo del límite!', 'Gastaste ' + fmtEuro2(round2(spent)) + ' de ' + fmtEuro2(cap) + '.');
+    }
+
     // ===== XIRR, importación del histórico de aportaciones y reinicio de inversiones =====
     const INVEST_ALIASES = {
       sp500: 'fidelity_sp500', 's&p': 'fidelity_sp500', 'sp': 'fidelity_sp500', fidelity: 'fidelity_sp500', fidelity_sp500: 'fidelity_sp500',
@@ -4418,11 +4680,15 @@
       render();
       applyLibertadPrefs();
       fillCompoundWith('invested');
+      applyCardColors();
 
       let needsCloudSync = false;
 
       if (getGitHubToken()) {
-        const syncResult = await syncFromGitHub();
+        document.documentElement.classList.add('is-syncing');
+        setTimeout(function() { document.documentElement.classList.remove('is-syncing'); }, 9000);
+        let syncResult;
+        try { syncResult = await syncFromGitHub(); } finally { document.documentElement.classList.remove('is-syncing'); }
         if (syncResult === 'local') needsCloudSync = true;
         applyTheme();
         updateYearFilterOptions();
@@ -4436,6 +4702,7 @@
       if (checkAndTakeMonthlySnapshot()) {
         needsCloudSync = true;
       }
+      try { checkCloseCelebration(); } catch (e) {}
 
       const shortcutResult = processUrlShortcuts();
       if (shortcutResult && shortcutResult.ok) {
@@ -4860,6 +5127,7 @@
       document.getElementById('goalProgressPercent').innerHTML = pv(milestonePercent.toFixed(0) + '%') + ' completado';
       document.getElementById('goalProgressBar').style.width = milestonePercent + '%';
 
+      try { checkMilestoneCelebration(currentMilestoneIndex, milestoneStart); } catch (e) {}
       const successBanner = document.getElementById('milestoneSuccessBanner');
       if (currentMilestoneIndex > 0) {
         successBanner.classList.remove('hidden');
@@ -4872,6 +5140,7 @@
       renderSnapshots();
       renderFundSnapshots();
       try { renderXirr(); } catch (e) {}
+      try { renderSparklines(); } catch (e) {}
       renderRecurringBanner();
       renderRecurringList();
       updateCharts();
@@ -5885,6 +6154,7 @@
         .map(function(x) { return x.t; });
       sorted.forEach(function(tx) {
         const tr = document.createElement('tr');
+        tr.dataset.txid = tx.id;
         const dateStr = new Date(tx.date).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: '2-digit' });
         
         function getAccountName(accKey) {
@@ -5923,7 +6193,8 @@
         tdDetail.className = '';
         const badge = document.createElement('span');
         badge.className = 'px-1.5 py-0.5 text-[10px] rounded-full whitespace-nowrap ' + (tx.type === 'transfer' ? 'bg-sky-50 dark:bg-sky-950/40 text-sky-600 dark:text-sky-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300');
-        badge.textContent = tx.type === 'transfer' ? 'Traspaso' : (tx.category || 'Otros');
+        if (tx.type === 'transfer') badge.textContent = 'Traspaso';
+        else { badge.className += ' inline-flex items-center gap-1'; badge.innerHTML = catIconHTML(tx.category || 'Otros', 14); badge.appendChild(document.createTextNode(tx.category || 'Otros')); }
         tdDetail.appendChild(badge);
 
         const tdAccount = document.createElement('td');
@@ -6980,7 +7251,7 @@
     }
 
     // ===== Leyenda del gráfico de categorías: dibujo por categoría, mitad a cada lado =====
-    const CAT_ICON_PATHS = {
+    var CAT_ICON_PATHS = {
       cart: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.6 12.4a1 1 0 0 0 1 .8h9.2a1 1 0 0 0 1-.8L21 7H6"/>',
       game: '<path d="M6 12h4M8 10v4"/><path d="M15 11h.01M18 13h.01"/><path d="M7 6h10a5 5 0 0 1 5 5v2a4 4 0 0 1-7 2.7L14 14h-4l-1 1.7A4 4 0 0 1 2 13v-2a5 5 0 0 1 5-5z"/>',
       home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
@@ -7000,13 +7271,27 @@
       paw: '<circle cx="5.5" cy="11" r="1.6"/><circle cx="9" cy="6.5" r="1.6"/><circle cx="15" cy="6.5" r="1.6"/><circle cx="18.5" cy="11" r="1.6"/><path d="M12 12c-3 0-5 3-4 5.5 1 2 3 1.5 4 1.5s3 .5 4-1.5c1-2.500-1-5.500-4-5.500z"/>',
       tag: '<path d="M3 12V3h9l9 9-9 9z"/><path d="M7.5 7.5h.01" stroke-width="3"/>'
     };
-    const CAT_ICON_RULES = [
+    var CAT_ICON_RULES = [
       [/super|compra|aliment|mercad|despensa/, 'cart'], [/ocio|cine|juego|entreten|fiesta|salida/, 'game'], [/vivienda|hipoteca|alquiler|hogar|casa|comunidad/, 'home'],
       [/transp|coche|gasolin|combust|parking|taxi|tren|bus|metro/, 'car'], [/suscrip|stream|netflix|disney|spotify/, 'repeat'], [/salud|medic|farmac|dent|medico|clinic|seguro/, 'heart'],
       [/restaur|comida|cena|bar$|bares|comer|delivery/, 'fork'], [/cafe|desayun/, 'coffee'], [/ropa|moda|vestir|zapat/, 'shirt'], [/educ|estudi|curso|libro|colegio|univers/, 'book'],
       [/viaj|vacac|hotel|vuelo/, 'plane'], [/regalo|detalle/, 'gift'], [/luz|agua|gas$|factura|internet|electric|telefon.*fij/, 'bolt'], [/gimnas|deport|fitness/, 'dumbbell'],
       [/tecnolog|movil|electron|telefon/, 'phone'], [/mascota|perro|gato|veterin/, 'paw'], [/otro|vario|misc/, 'dots']
     ];
+    var CAT_PALETTE = ['#a855f7', '#f97316', '#3b82f6', '#ef4444', '#22c55e', '#eab308', '#94a3b8', '#14b8a6', '#ec4899', '#06b6d4', '#84cc16', '#f43f5e'];
+    // Color estable de cada categoría (por su posición en la lista de gastos); el mismo en el gráfico, la leyenda y las listas
+    function catColorOf(name) {
+      const list = (state.categories && state.categories.expense) ? state.categories.expense.filter(function(c) { return c !== RECONCILE_CATEGORY; }) : [];
+      let i = list.indexOf(name);
+      if (i < 0) { i = 0; for (let k = 0; k < String(name).length; k++) i = (i * 31 + String(name).charCodeAt(k)) % 997; }
+      return CAT_PALETTE[i % CAT_PALETTE.length];
+    }
+    function catIconHTML(name, size) {
+      if (!CAT_ICON_PATHS) return '';
+      size = size || 18;
+      const color = catColorOf(name), inner = Math.round(size * 0.62);
+      return '<span class="cat-ic inline-flex shrink-0 items-center justify-center rounded-full align-middle" style="width:' + size + 'px;height:' + size + 'px;background:' + color + '33;border:1px solid ' + color + '88;color:' + color + '"><svg viewBox="0 0 24 24" width="' + inner + '" height="' + inner + '" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + CAT_ICON_PATHS[catIconKey(name)] + '</svg></span>';
+    }
     function catIconKey(name) {
       const n = String(name || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
       for (let i = 0; i < CAT_ICON_RULES.length; i++) if (CAT_ICON_RULES[i][0].test(n)) return CAT_ICON_RULES[i][1];
@@ -7102,9 +7387,9 @@
       });
 
       const catLabels = Object.keys(catTotals).length ? Object.keys(catTotals) : ['Sin Gastos'];
+      const catColors = catLabels.map(catColorOf);
       const catData = Object.keys(catTotals).length ? Object.values(catTotals) : [1];
-      const catColors = ['#a855f7', '#f97316', '#3b82f6', '#ef4444', '#22c55e', '#eab308', '#94a3b8', '#14b8a6', '#ec4899', '#06b6d4', '#84cc16', '#f43f5e'];
-      const hasCat = Object.keys(catTotals).length > 0;
+        const hasCat = Object.keys(catTotals).length > 0;
       const catMonthName = MONTH_NAMES[catSm.m];
 
       // Centro del donut (mes + total) y porcentajes dentro de cada porción
@@ -7209,6 +7494,7 @@
         evolData.push(total);
       }
 
+      const evolUp = evolData.length < 2 || evolData[evolData.length - 1] >= evolData[0];
       chartEvol = new Chart(ctxEvol, {
         type: 'line',
         data: {
@@ -7216,20 +7502,22 @@
           datasets: [{
             label: 'Patrimonio Total',
             data: evolData,
-            borderColor: '#818cf8',
+            borderColor: evolUp ? '#34d399' : '#fb7185',
+            segment: { borderColor: function(c) { return c.p1.parsed.y >= c.p0.parsed.y ? '#34d399' : '#fb7185'; } },
             backgroundColor: function(context) {
               const chart = context.chart;
               const {ctx, chartArea} = chart;
               if (!chartArea) return null;
               const gradient = ctx.createLinearGradient(0, chartArea.bottom, 0, chartArea.top);
-              gradient.addColorStop(0, 'rgba(99, 102, 241, 0.0)');
-              gradient.addColorStop(1, 'rgba(99, 102, 241, 0.25)');
+              gradient.addColorStop(0, evolUp ? 'rgba(16, 185, 129, 0.0)' : 'rgba(244, 63, 94, 0.0)');
+              gradient.addColorStop(1, evolUp ? 'rgba(16, 185, 129, 0.25)' : 'rgba(244, 63, 94, 0.25)');
               return gradient;
             },
             borderWidth: 2,
             tension: 0.35,
             fill: true,
-            pointBackgroundColor: '#6366f1',
+            pointBackgroundColor: function(c) { const i = c.dataIndex, d = c.dataset.data; return i > 0 && d[i] < d[i - 1] ? '#fb7185' : '#34d399'; },
+            pointBorderColor: 'transparent',
             pointRadius: 2,
             pointHoverRadius: 5
           }]
@@ -7477,9 +7765,12 @@
       if (!(cap > 0)) { card.classList.add('hidden'); return; }
       card.classList.remove('hidden');
       const pct = sp.month / cap * 100;
-      const bar = document.getElementById('hoyCapBar');
-      bar.style.width = Math.min(100, Math.max(0, pct)) + '%';
-      bar.className = 'h-full rounded-full transition-all duration-500 ' + (pct > 100 ? 'bg-rose-500' : pct >= 75 ? 'bg-amber-500' : 'bg-emerald-500');
+      const ring = document.getElementById('hoyCapRing');
+      if (ring) {
+        ring.setAttribute('stroke-dasharray', Math.min(100, Math.max(0, pct)).toFixed(1) + ' 100');
+        ring.setAttribute('stroke', pct > 100 ? '#f43f5e' : pct >= 75 ? '#f59e0b' : '#10b981');
+      }
+      const pctEl = document.getElementById('hoyCapPct'); if (pctEl) pctEl.textContent = Math.round(pct) + '%';
       const t = document.getElementById('hoyCapText');
       t.textContent = '';
       t.appendChild(mkEl('span', 'pv', fmtEuro2(sp.month)));
@@ -7646,7 +7937,9 @@
         box.appendChild(mkEl('p', 'text-xs font-bold text-slate-700 dark:text-slate-200', calSelectedDay + ' de ' + MONTH_NAMES[sm.m] + (sm.y !== new Date().getFullYear() ? ' ' + sm.y : '')));
         byDay[calSelectedDay].list.forEach(function(t) {
           const row = mkEl('div', 'flex justify-between gap-2 text-xs');
-          row.appendChild(mkEl('span', 'min-w-0 truncate text-slate-600 dark:text-slate-300', (isFixedExpense(t) ? '📌 ' : '') + t.concept + (t.category ? ' · ' + t.category : '')));
+          const rl = mkEl('span', 'min-w-0 flex items-center gap-1.5 text-slate-600 dark:text-slate-300'); if (t.category) rl.innerHTML = catIconHTML(t.category, 16);
+          rl.appendChild(mkEl('span', 'truncate', (isFixedExpense(t) ? '📌 ' : '') + t.concept + (t.category ? ' · ' + t.category : '')));
+          row.appendChild(rl);
           row.appendChild(mkEl('span', 'pv font-bold shrink-0 text-rose-600 dark:text-rose-400', '-' + fmtEuro2(t.amount)));
           box.appendChild(row);
         });
